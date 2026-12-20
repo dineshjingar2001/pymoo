@@ -1,5 +1,7 @@
 """Archive and truncation strategies for maintaining solution collections."""
 
+import inspect
+
 import numpy as np
 
 from pymoo.core.duplicate import DefaultDuplicateElimination
@@ -68,6 +70,13 @@ class Archive(Population):
         self.truncation = truncation
         self.duplicate_elimination = duplicate_elimination
 
+    def _truncate(self, opt, random_state):
+        # truncations written against the old (sols, k) signature keep working
+        params = inspect.signature(self.truncation).parameters
+        if "random_state" in params or any(p.kind is p.VAR_KEYWORD for p in params.values()):
+            return self.truncation(opt, self.truncate_size, random_state=random_state)
+        return self.truncation(opt, self.truncate_size)
+
     def add(self, sols, random_state=None):
 
         if len(self) > 0:
@@ -79,7 +88,7 @@ class Archive(Population):
             opt = self.duplicate_elimination.do(opt)
 
         if self.max_size and len(opt) > self.max_size:
-            opt = self.truncation(opt, self.truncate_size, random_state=random_state)
+            opt = self._truncate(opt, random_state)
 
         cls = self.__class__
         obj = cls.__new__(cls, individuals=opt, **self.view(Archive).__dict__)
